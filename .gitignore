@@ -1,0 +1,7 @@
+/vendor/
+/build/
+/.phpunit.cache/
+/.phpstan.cache/
+.env
+.env.*
+.DS_Store

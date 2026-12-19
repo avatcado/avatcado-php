@@ -1,0 +1,52 @@
+{
+    "name": "avatcado/avatcado",
+    "description": "Official PHP client for Avatcado VAT, GST, EORI, rates and signed webhooks",
+    "type": "library",
+    "keywords": ["avatcado", "vat", "gst", "eori", "vies", "webhooks"],
+    "homepage": "https://www.avatcado.com",
+    "license": "MIT",
+    "authors": [
+        {"name": "Remco de Jongh", "role": "Maintainer"}
+    ],
+    "support": {
+        "docs": "https://docs.avatcado.com",
+        "issues": "https://github.com/avatcado/avatcado-php/issues",
+        "source": "https://github.com/avatcado/avatcado-php"
+    },
+    "require": {
+        "php": "^8.3",
+        "ext-curl": "*",
+        "ext-hash": "*",
+        "ext-json": "*"
+    },
+    "suggest": {
+        "psr/http-client": "Pass a PSR-18 client with a PSR-17 factory to Psr18Transport",
+        "psr/http-factory": "Create requests and streams for Psr18Transport"
+    },
+    "require-dev": {
+        "ext-pdo_sqlite": "*",
+        "ext-zip": "*",
+        "guzzlehttp/psr7": "^2.8",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.5",
+        "psr/http-client": "^1.0",
+        "squizlabs/php_codesniffer": "^4.0"
+    },
+    "autoload": {"psr-4": {"Avatcado\\": "src/"}},
+    "autoload-dev": {"psr-4": {"Avatcado\\Tests\\": "tests/"}},
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true,
+        "platform": {"php": "8.3.0"}
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --no-progress",
+        "lint": "phpcs --standard=PSR12 src tests examples scripts",
+        "check": ["@test", "@analyse", "@lint", "php scripts/loopback.php"],
+        "verify": "sh scripts/verify.sh 0.1.0"
+    },
+    "archive": {
+        "exclude": ["/.git*", "/.php*", "/vendor", "/build", "/composer.lock", "/tests", "/scripts", "/phpstan.neon", "/phpunit.xml"]
+    }
+}
