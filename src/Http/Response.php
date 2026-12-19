@@ -26,8 +26,8 @@ final readonly class Response implements \JsonSerializable
         $normalized = [];
         foreach ($headers as $name => $value) {
             $key = strtolower($name);
-            // Retry-After is a singleton. Preserve repetitions as an invalid field value.
-            if ($key === 'retry-after' && isset($normalized[$key])) {
+            // Preserve repeated singleton fields so a later value cannot authorize a retry.
+            if (isset($normalized[$key]) && in_array($key, ['retry-after', 'content-length', 'x-request-id'], true)) {
                 $value = $normalized[$key] . ', ' . $value;
             }
             $normalized[$key] = $value;

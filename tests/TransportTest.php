@@ -53,6 +53,19 @@ final class TransportTest extends TestCase
         }
     }
 
+    public function testPsr18EarlyEofWithCompleteJsonDoesNotAuthorizeAnotherWrite(): void
+    {
+        $body = '{"error":{"code":"burst_limit_exceeded","message":"wait"},"meta":{"request_id":"first"}}';
+        $response = new Response(429, ['Content-Length' => (string) (strlen($body) + 1)], $body);
+        $transport = $this->createMock(ClientInterface::class);
+        $transport->expects(self::once())->method('sendRequest')->willReturn($response);
+        $factory = new HttpFactory();
+        $http = new Psr18Transport($transport, $factory, $factory);
+        $client = new Client(Contract::KEY, $http, maxRetries: 1, maxRetryDelay: 0);
+        $this->expectException(\Avatcado\Exception\RateLimitException::class);
+        $client->webhooks->test();
+    }
+
     public function testPsr18CapsSuccessfulBodyAndClosesStream(): void
     {
         $body = '{"data":[],"meta":{"request_id":"large"}}' . str_repeat(' ', 8 * 1024 * 1024);

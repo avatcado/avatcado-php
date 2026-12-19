@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Prevented repeat submissions when a burst refusal has inconsistent body lengths or conflicting request IDs.
+- Preserved known HTTP refusals and retry delays when injected transports report interrupted reads.
+
 ## 0.1.0
 
 Initial PHP client with typed VAT, GST, EORI, rates, batch and asynchronous validation, account webhook management and delivery inspection. Includes local VAT, GST and EORI format checks, raw-body signature verification, cURL and PSR-18 transports, scoped retries, cancellation, offline fakes and checkout and inbox examples.

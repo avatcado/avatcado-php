@@ -30,7 +30,14 @@ final class Errors
             $error = $wire->object('error');
             if ($wire->has('meta')) {
                 $id = $wire->object('meta')->value('request_id');
-                $confirmed = !$wire->has('data') && is_string($id) && trim($id) !== ''
+                $length = $response->headers['content-length'] ?? null;
+                // A short read can end on valid JSON. Require unambiguous framing for retries.
+                $complete = $length === null || (
+                    !isset($response->headers['transfer-encoding'])
+                    && ltrim($length, '0') === (string) strlen($response->body)
+                );
+                $confirmed = $complete && !$wire->has('data') && is_string($id) && trim($id) !== ''
+                    && !str_contains($response->headers['x-request-id'] ?? '', ',')
                     && ($response->headers['x-request-id'] ?? $id) === $id
                     && trim($error->string('message')) !== '';
                 $requestId = is_string($id) ? $id : $requestId;

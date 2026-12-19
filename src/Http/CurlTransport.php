@@ -65,7 +65,10 @@ final class CurlTransport implements Transport
                     [$name, $value] = explode(':', $line, 2);
                     $key = strtolower(trim($name));
                     $value = trim($value, " \t\r\n");
-                    if ($key === 'retry-after' && isset($headers[$key])) {
+                    if (
+                        isset($headers[$key])
+                        && in_array($key, ['retry-after', 'content-length', 'x-request-id'], true)
+                    ) {
                         $value = $headers[$key] . ', ' . $value;
                     }
                     $headers[$key] = $value;
