@@ -8,7 +8,7 @@
 
 Validate VAT, GST and EORI numbers, look up VAT rates, submit batch jobs and verify signed webhooks. PHP 8.3 or later and the cURL, JSON and hash extensions are required. The default transport has no Composer dependencies.
 
-**Release status** · The first Packagist release is in preparation. This checkout and reviewed Composer archives are available for local evaluation. See [compatibility](COMPATIBILITY.md) and [changes](CHANGELOG.md).
+See [supported PHP versions](COMPATIBILITY.md) and [changes](CHANGELOG.md).
 
 ## Start offline
 
@@ -50,7 +50,7 @@ composer config repositories.avatcado path /absolute/path/to/avatcado-php
 composer require avatcado/avatcado:@dev
 ```
 
-After the first Packagist release, the installation command will be `composer require avatcado/avatcado:^0.1`. The package uses PSR-4 autoloading.
+Run `composer require 'avatcado/avatcado:^0.1'` from your application directory. Composer loads the client through PSR-4.
 
 ## Make a test request
 
