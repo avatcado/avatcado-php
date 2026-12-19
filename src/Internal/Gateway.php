@@ -102,7 +102,10 @@ final readonly class Gateway implements \JsonSerializable
                 }
                 $delay = $error->rateLimit->retryAfter
                     ?? min($this->maxRetryDelay, 0.5 * (2 ** $attempt), 8) * (random_int(500, 1000) / 1000);
-                if ($delay > $this->maxRetryDelay || $delay >= $deadline - $this->check($deadline, $requestId)) {
+                if (
+                    $delay < 0 || $delay > $this->maxRetryDelay
+                    || $delay >= $deadline - $this->check($deadline, $requestId)
+                ) {
                     throw $error;
                 }
                 $until = self::now() + $delay;
@@ -135,8 +138,9 @@ final readonly class Gateway implements \JsonSerializable
         if ($error instanceof RateLimitException && $error->confirmedBurst) {
             return true;
         }
-        return $method === 'GET'
-            && ($error instanceof NetworkException || in_array($error->statusCode, [502, 503, 504], true));
+        $status = $error->statusCode;
+        $interrupted = $error instanceof NetworkException && ($status === 0 || ($status >= 200 && $status < 300));
+        return $method === 'GET' && ($interrupted || in_array($status, [502, 503, 504], true));
     }
 
     private function send(#[\SensitiveParameter] Request $request, #[\SensitiveParameter] ?string $requestId): Response
@@ -145,8 +149,12 @@ final readonly class Gateway implements \JsonSerializable
             return $this->transport->send($request);
         } catch (CancelledException) {
             throw new CancelledException('cancelled', requestId: $requestId);
-        } catch (TimeoutException) {
-            throw new TimeoutException('timeout', requestId: $requestId);
+        } catch (NetworkException $error) {
+            // Keep the response status and retry budget without exposing the transport exception.
+            if ($error instanceof TimeoutException) {
+                throw new TimeoutException('timeout', $error->statusCode, $requestId, $error->rateLimit);
+            }
+            throw new NetworkException('network_error', $error->statusCode, $requestId, $error->rateLimit);
         } catch (\LogicException $error) {
             if ($this->transport instanceof \Avatcado\Testing\FakeTransport) {
                 throw $error;

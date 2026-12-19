@@ -15,12 +15,105 @@ use Avatcado\Exception\UpstreamException;
 use Avatcado\Http\Request;
 use Avatcado\Http\Response;
 use Avatcado\Http\Transport;
+use Avatcado\Model\RateLimit;
 use Avatcado\Testing\FakeTransport;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ReliabilityTest extends TestCase
 {
+    private const BURST = '{"error":{"code":"burst_limit_exceeded","message":"wait"},"meta":{"request_id":"r"}}';
+
+    public static function ambiguousRefusals(): iterable
+    {
+        $body = self::BURST;
+        yield 'duplicate code' => [str_replace('"code":', '"code":"rate_limit_exceeded","code":', $body)];
+        yield 'escaped duplicate code' => [str_replace('"code":', '"code":"rate_limit_exceeded","co\u0064e":', $body)];
+        yield 'duplicate envelope' => ['{"error":{},' . substr($body, 1)];
+        yield 'invalid UTF-8' => [str_replace('wait', "\xff", $body)];
+        yield 'truncated JSON' => [substr($body, 0, -1)];
+        yield 'extra document' => [$body . '{}'];
+        yield 'premature EOF' => [$body, ['Content-Length' => (string) (strlen($body) + 10)]];
+        yield 'wrong length' => [$body, ['Content-Length' => '1']];
+        yield 'invalid length' => [$body, ['Content-Length' => 'unknown']];
+        yield 'ambiguous framing' => [
+            $body,
+            ['Content-Length' => (string) strlen($body), 'Transfer-Encoding' => 'chunked'],
+        ];
+        yield 'conflicting lengths' => [
+            $body,
+            ['Content-Length' => '1', 'content-length' => (string) strlen($body)],
+        ];
+        yield 'combined IDs' => [
+            str_replace('"r"', '"left, right"', $body),
+            ['X-Request-Id' => 'left, right'],
+        ];
+        yield 'conflicting IDs' => [$body, ['X-Request-Id' => 'other', 'x-request-id' => 'r']];
+    }
+
+    #[DataProvider('ambiguousRefusals')]
+    public function testIncompleteRefusalNeverResubmits(string $body, array $headers = []): void
+    {
+        $http = (new FakeTransport())->respond(429, $body, $headers)->error(403, 'forbidden');
+        try {
+            (new Client(Contract::KEY, $http, maxRetries: 1, maxRetryDelay: 0))
+                ->asyncVat->validate('DE111111111');
+            self::fail('Expected a refusal.');
+        } catch (AvatcadoException $error) {
+            self::assertCount(1, $http->requests());
+            self::assertInstanceOf(RateLimitException::class, $error);
+            self::assertFalse($error->confirmedBurst);
+        }
+    }
+
+    public function testCorrectLengthAllowsAConfirmedBurstRetry(): void
+    {
+        $http = (new FakeTransport())
+            ->respond(429, self::BURST, ['Content-Length' => (string) strlen(self::BURST)])
+            ->error(403, 'forbidden');
+        $this->expectException(\Avatcado\Exception\ForbiddenException::class);
+        (new Client(Contract::KEY, $http, maxRetries: 1, maxRetryDelay: 0))->webhooks->test();
+    }
+
+    public static function interruptedReads(): iterable
+    {
+        foreach ([TimeoutException::class, NetworkException::class] as $type) {
+            yield [$type, 503, -1];
+            foreach ([401, 403, 429, 503] as $status) {
+                yield [$type, $status, $status === 503 ? 60 : 0];
+            }
+        }
+    }
+
+    #[DataProvider('interruptedReads')]
+    public function testTransportFailurePreservesRefusalAndRetryDelay(string $type, int $status, int $delay): void
+    {
+        $limits = new RateLimit(retryAfter: $delay);
+        $http = (new FakeTransport())->fail(new $type('private', $status, 'private', $limits))
+            ->error(403, 'forbidden');
+        try {
+            (new Client(Contract::KEY, $http, maxRetries: 1, maxRetryDelay: 0))->rates->list();
+            self::fail('Expected an interrupted read.');
+        } catch (AvatcadoException $error) {
+            self::assertCount(1, $http->requests());
+            self::assertInstanceOf($type, $error);
+            self::assertSame($status, $error->statusCode);
+            self::assertSame($limits->retryAfter, $error->rateLimit->retryAfter);
+            self::assertNull($error->getPrevious());
+            self::assertStringNotContainsString('private', (string) $error);
+        }
+    }
+
+    public function testRetryableTransportTimeoutCanRecoverOnGet(): void
+    {
+        $http = (new FakeTransport())
+            ->fail(new TimeoutException('timeout', 503, rateLimit: new RateLimit(retryAfter: 0)))
+            ->vat('DE111111111');
+        $client = new Client(Contract::KEY, $http, maxRetries: 1, maxRetryDelay: 0);
+        self::assertTrue($client->vat->validate('DE111111111')->data->valid);
+        $http->assertDone();
+    }
+
     public static function writes(): iterable
     {
         yield 'queued work' => [fn (Client $client) => $client->asyncVat->validate('DE111111111')];
